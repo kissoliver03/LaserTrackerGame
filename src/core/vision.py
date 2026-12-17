@@ -115,6 +115,8 @@ class VisionCore:
 
                 for sources in self.active_sources:
                     self.executor.submit(self.process_color_worker, hsv, sources)
+            else:
+                time.sleep(0.05)
 
         cap.release()
 
