@@ -200,7 +200,7 @@ class Game:
                                 target_entity.rect.center = (x, y)
 
             self.draw_text(str(remaining), 200, self.TARGET_W / 2, self.TARGET_H / 2,
-                           (255, 255, 0))
+                           (80, 150, 255))
 
             self.present()
 
@@ -217,14 +217,14 @@ class Game:
 
             for player_name, stats in self.players.items():
                 if stats["lives"] <= 0:
-                    self.msg_popup("GAME OVER", [0, 255, 255], f"{player_name} LOST")
+                    self.msg_popup("GAME OVER", [80, 140, 255], f"{player_name} LOST")
                     self.playing = False
                     self.is_game_selected = False
                     self.curr_menu = self.game_selector
                     break
 
                 elif stats["score"] >= self.score:
-                    self.msg_popup("YOU WIN", [255, 200, 0], f"{player_name} WON")
+                    self.msg_popup("YOU WIN", [80, 150, 255], f"{player_name} WON")
                     self.playing = False
                     self.is_game_selected = False
                     self.curr_menu = self.game_selector
@@ -280,20 +280,21 @@ class Game:
 
             self.draw_hud()
 
-            laser_pos = None
+            laser_positions = []
             if self.mouse_enabled:
                 if pygame.mouse.get_pressed()[0]:
-                    laser_pos = self.get_mouse_pos()
+                    laser_positions.append(self.get_mouse_pos())
             else:
                 for laser_name in ["laser_red", "laser_green"]:
                     buffer = self.vision_core.get_buffer(laser_name)
                     if buffer:
                         pointer_state = buffer.get_latest()
                         if pointer_state and pointer_state.laser_visible:
-                            laser_pos = (pointer_state.x, pointer_state.y)
-                            break
+                            laser_positions.append((pointer_state.x, pointer_state.y))
 
-            on_target = laser_pos and self.hud_back_rect and self.hud_back_rect.collidepoint(laser_pos[0], laser_pos[1])
+            on_target = bool(self.hud_back_rect) and any(
+                self.hud_back_rect.collidepoint(px, py) for px, py in laser_positions
+            )
 
             if not on_target:
                 if self.hud_hover_start_time > 0:
@@ -316,7 +317,7 @@ class Game:
                         bar_height = 10
                         fill_rect = pygame.Rect(self.hud_back_rect.x, self.hud_back_rect.bottom - bar_height,
                                                 fill_width, bar_height)
-                        pygame.draw.rect(self.display, (255, 200, 0), fill_rect)
+                        pygame.draw.rect(self.display, (80, 150, 255), fill_rect)
 
                     pygame.draw.rect(self.display, (255, 255, 255), self.hud_back_rect, 2)
 
@@ -426,80 +427,90 @@ class Game:
         popup_hover_time = 0
         popup_lost_time = 0
 
-        while popup_running:
-            self.check_events()
+        prev_sources = None
+        if hasattr(self, 'vision_core') and self.vision_core:
+            prev_sources = list(self.vision_core.active_sources)
+            self.vision_core.set_active_sources(["laser_red", "laser_green"])
 
-            text_length = len(text) * 40
-            box_w = text_length
-            box_h = 300
-            box_x = (self.TARGET_W - box_w) / 2
-            box_y = (self.TARGET_H - box_h) / 2
+        try:
+            while popup_running:
+                self.check_events()
 
-            if self.START_KEY:
-                popup_running = False
-                self.reset_keys()
+                text_length = len(text) * 40
+                box_w = text_length
+                box_h = 300
+                box_x = (self.TARGET_W - box_w) / 2
+                box_y = (self.TARGET_H - box_h) / 2
 
-            pygame.draw.rect(self.display, (30, 30, 30), (box_x, box_y, box_w, box_h))
-            pygame.draw.rect(self.display, self.WHITE, (box_x, box_y, box_w, box_h), 4)
+                if self.START_KEY:
+                    popup_running = False
+                    self.reset_keys()
 
-            self.draw_text(title, 80, self.TARGET_W / 2, box_y + 50, title_color)
-            self.draw_text(text, 40, self.TARGET_W / 2, self.TARGET_H / 2, self.WHITE)
+                self.display.fill(self.BLACK)
 
-            ok_y = box_y + box_h - 50
-            self.draw_text("OK", 60, self.TARGET_W / 2, ok_y, (255, 200, 0))
+                pygame.draw.rect(self.display, (30, 30, 30), (box_x, box_y, box_w, box_h))
+                pygame.draw.rect(self.display, self.WHITE, (box_x, box_y, box_w, box_h), 4)
 
-            font = pygame.font.Font(self.font_name, 60)
-            ok_surface = font.render("OK", True, (255, 200, 0))
+                self.draw_text(title, 80, self.TARGET_W / 2, box_y + 50, title_color)
+                self.draw_text(text, 40, self.TARGET_W / 2, self.TARGET_H / 2, self.WHITE)
 
-            base_rect = ok_surface.get_rect(center=(self.TARGET_W / 2, ok_y))
-            ok_rect = base_rect.inflate(80, 30)
+                ok_y = box_y + box_h - 50
+                self.draw_text("OK", 60, self.TARGET_W / 2, ok_y, self.WHITE)
 
-            laser_pos = None
-            if self.mouse_enabled:
-                if pygame.mouse.get_pressed()[0]:
-                    laser_pos = self.get_mouse_pos()
-            else:
-                for laser_name in ["laser_red", "laser_green"]:
-                    buffer = self.vision_core.get_buffer(laser_name)
-                    if buffer:
-                        pointer_state = buffer.get_latest()
-                        if pointer_state and pointer_state.laser_visible:
-                            laser_pos = (pointer_state.x, pointer_state.y)
-                            break
+                font = pygame.font.Font(self.font_name, 60)
+                ok_surface = font.render("OK", True, self.WHITE)
 
-            on_target = laser_pos and ok_rect.collidepoint(laser_pos[0], laser_pos[1])
+                base_rect = ok_surface.get_rect(center=(self.TARGET_W / 2, ok_y))
+                ok_rect = base_rect.inflate(80, 30)
 
-            if not on_target:
-                if popup_hover_time > 0:
-                    if popup_lost_time == 0:
-                        popup_lost_time = time.time()
-                    elif time.time() - popup_lost_time > 0.3:
-                        popup_hover_time = 0
-                        popup_lost_time = 0
-            else:
-                popup_lost_time = 0
-                if popup_hover_time == 0:
-                    popup_hover_time = time.time()
+                laser_positions = []
+                if self.mouse_enabled:
+                    if pygame.mouse.get_pressed()[0]:
+                        laser_positions.append(self.get_mouse_pos())
+                elif hasattr(self, 'vision_core') and self.vision_core:
+                    for laser_name in ["laser_red", "laser_green"]:
+                        buffer = self.vision_core.get_buffer(laser_name)
+                        if buffer:
+                            pointer_state = buffer.get_latest()
+                            if pointer_state and pointer_state.laser_visible:
+                                laser_positions.append((pointer_state.x, pointer_state.y))
+
+                on_target = any(ok_rect.collidepoint(px, py) for px, py in laser_positions)
+
+                if not on_target:
+                    if popup_hover_time > 0:
+                        if popup_lost_time == 0:
+                            popup_lost_time = time.time()
+                        elif time.time() - popup_lost_time > 0.3:
+                            popup_hover_time = 0
+                            popup_lost_time = 0
                 else:
-                    elapsed = time.time() - popup_hover_time
-                    progress = min(1.0, elapsed / 2.0)
+                    popup_lost_time = 0
+                    if popup_hover_time == 0:
+                        popup_hover_time = time.time()
+                    else:
+                        elapsed = time.time() - popup_hover_time
+                        progress = min(1.0, elapsed / 2.0)
 
-                    fill_width = int(ok_rect.width * progress)
-                    if fill_width > 0:
-                        bar_height = 10
-                        fill_rect = pygame.Rect(ok_rect.x, ok_rect.bottom - bar_height, fill_width, bar_height)
-                        pygame.draw.rect(self.display, (255, 200, 0), fill_rect)
+                        fill_width = int(ok_rect.width * progress)
+                        if fill_width > 0:
+                            bar_height = 10
+                            fill_rect = pygame.Rect(ok_rect.x, ok_rect.bottom - bar_height, fill_width, bar_height)
+                            pygame.draw.rect(self.display, (80, 150, 255), fill_rect)
 
-                    pygame.draw.rect(self.display, (255, 255, 255), ok_rect, 2)
+                        pygame.draw.rect(self.display, (255, 255, 255), ok_rect, 2)
 
-                    if elapsed >= 2.0:
-                        popup_running = False
-                        popup_hover_time = 0
-                        popup_lost_time = 0
+                        if elapsed >= 2.0:
+                            popup_running = False
+                            popup_hover_time = 0
+                            popup_lost_time = 0
 
-            self.present()
+                self.present()
 
-            self.reset_keys()
+                self.reset_keys()
+        finally:
+            if prev_sources is not None and hasattr(self, 'vision_core') and self.vision_core:
+                self.vision_core.set_active_sources(prev_sources)
 
 
     def rule_processor(self):
@@ -835,7 +846,7 @@ class Game:
 
         except Exception as exc:
             print(f"RULE PROCESSOR ERROR: Hibás szabály a YAML-ben! Részletek: {exc}")
-            self.msg_popup("RULE ERROR", [0, 255, 255], "Error in game rules!")
+            self.msg_popup("RULE ERROR", [80, 140, 255], "Error in game rules!")
             self.playing = False
             self.is_game_selected = False
             self.curr_menu = self.game_selector

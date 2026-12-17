@@ -53,11 +53,11 @@ class Menu:
 
         self.cursor_rect.midtop = (x_position, y_position)
 
-    def handle_laser_interaction(self, laser_pos, hitboxes):
+    def handle_laser_interaction(self, laser_positions, hitboxes):
         current_target = None
         is_clicked = False
 
-        if not laser_pos:
+        if not laser_positions:
             if self.hovered_target:
                 if getattr(self, 'target_lost_time', 0) == 0:
                     self.target_lost_time = time.time()
@@ -69,11 +69,12 @@ class Menu:
         else:
             self.target_lost_time = 0
 
-        laser_x, laser_y = laser_pos
-
-        for name, rect in hitboxes.items():
-            if rect and rect.collidepoint(laser_x, laser_y):
-                current_target = name
+        for laser_x, laser_y in laser_positions:
+            for name, rect in hitboxes.items():
+                if rect and rect.collidepoint(laser_x, laser_y):
+                    current_target = name
+                    break
+            if current_target:
                 break
 
         if current_target:
@@ -90,7 +91,7 @@ class Menu:
                 if fill_width > 0:
                     bar_height = 10
                     fill_rect = pygame.Rect(rect.x, rect.bottom - bar_height, fill_width, bar_height)
-                    pygame.draw.rect(self.game.display, (255, 200, 0), fill_rect)
+                    pygame.draw.rect(self.game.display, (80, 150, 255), fill_rect)
 
                 pygame.draw.rect(self.game.display, (255, 255, 255), rect, 2)
 
@@ -110,20 +111,22 @@ class Menu:
         return current_target, is_clicked
 
     def get_laser_pos(self):
+        positions = []
         if self.game.mouse_enabled:
             if pygame.mouse.get_pressed()[0]:
-                return self.game.get_mouse_pos()
+                positions.append(self.game.get_mouse_pos())
         else:
             if hasattr(self.game, 'vision_core') and self.game.vision_core:
-                self.game.vision_core.set_active_sources(["laser_red", "laser_green"])
+                if self.game.vision_core.active_sources != ["laser_red", "laser_green"]:
+                    self.game.vision_core.set_active_sources(["laser_red", "laser_green"])
 
                 for laser_name in ["laser_red", "laser_green"]:
                     buffer = self.game.vision_core.get_buffer(laser_name)
                     if buffer:
                         pointer_state = buffer.get_latest()
                         if pointer_state and pointer_state.laser_visible:
-                            return (pointer_state.x, pointer_state.y)
-        return None
+                            positions.append((pointer_state.x, pointer_state.y))
+        return positions
 
 class MainMenu(Menu):
     def __init__(self, game):
@@ -231,8 +234,8 @@ class GameSelector(Menu):
     def __init__(self, game):
         Menu.__init__(self, game)
 
-        self.DARK_YELLOW = (150, 150, 0)
-        self.LIGHT_YELLOW = (255, 200, 0)
+        self.DARK_BLUE = (40, 90, 180)
+        self.LIGHT_BLUE = (80, 150, 255)
         self.GREY = (100, 100, 100)
         self.BOX_IDLE = (50, 60, 80)
         self.BOX_HOVER = (100, 150, 255)
@@ -321,12 +324,12 @@ class GameSelector(Menu):
                     rect = pygame.Rect(x_pos, y_pos, self.box_w, self.box_h)
 
                     if file_name == self.selected_game:
-                        color = self.DARK_YELLOW
+                        color = self.DARK_BLUE
                     elif i == self.current_index and not self.on_start_button:
                         if self.hovered_target == file_name:
                             color = self.BOX_IDLE
                         else:
-                            color = self.DARK_YELLOW
+                            color = self.DARK_BLUE
                     else:
                         color = self.BOX_IDLE
 
@@ -365,7 +368,7 @@ class GameSelector(Menu):
                     pygame.draw.rect(self.game.display, self.game.WHITE, thumb_rect)
 
             if self.on_start_button:
-                start_button_color = self.LIGHT_YELLOW
+                start_button_color = self.LIGHT_BLUE
                 self.calculate_cursor_pos("Start", self.start_y, None)
                 self.draw_cursor()
             elif self.selected_game:
@@ -569,7 +572,7 @@ class ScreenCalibration(Menu):
                     px = cam_x + pt[0]
                     py = cam_y + pt[1]
                     pygame.draw.circle(self.game.display, self.game.BLACK, (int(px), int(py)), 8)
-                    pygame.draw.circle(self.game.display, (0, 255, 255), (int(px), int(py)), 6)
+                    pygame.draw.circle(self.game.display, (80, 150, 255), (int(px), int(py)), 6)
 
             step = min(len(self.game.vision_core.calibration_points), 4)
             instruction_text = self.instructions[step]
@@ -580,7 +583,7 @@ class ScreenCalibration(Menu):
 
             bg_rect = text_rect.inflate(40, 20)
             pygame.draw.rect(self.game.display, (30, 30, 30), bg_rect)
-            pygame.draw.rect(self.game.display, (255, 200, 0), bg_rect, 2)
+            pygame.draw.rect(self.game.display, (80, 150, 255), bg_rect, 2)
 
             self.game.display.blit(text_surface, text_rect)
 
