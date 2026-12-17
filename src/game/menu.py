@@ -8,19 +8,13 @@ from src.service.inputloader import InputLoader
 class Menu:
     def __init__(self, game):
         self.game = game
-        self.mid_w, self.mid_h = self.game.DISPLAY_W/2, self.game.DISPLAY_H/2
+        self.mid_w, self.mid_h = self.game.TARGET_W / 2, self.game.TARGET_H / 2
         self.run_display = True
 
-        base_font_size = 80
-        base_gap = 70
-        base_padding = 20
-        base_cursor_size = 80
-
-
-        self.font_size = int(base_font_size * self.game.ratio)
-        self.gap = int(base_gap * self.game.ratio)
-        self.padding = int(base_padding * self.game.ratio)
-        self.cursor_size = int(base_cursor_size * self.game.ratio)
+        self.font_size = 80
+        self.gap = 70
+        self.padding = 20
+        self.cursor_size = 80
 
         self.cursor_rect = pygame.Rect(0, 0, self.cursor_size, self.cursor_size)
 
@@ -32,19 +26,18 @@ class Menu:
         self.target_lost_time = 0
 
     def draw_back_button(self):
-        large_font_size = int(90 * self.game.ratio)
+        large_font_size = 90
         large_font = pygame.font.Font(self.game.font_name, large_font_size)
         back_surface = large_font.render("<", True, self.game.WHITE)
 
-        self.back_rect = back_surface.get_rect(topleft=(int(20 * self.game.ratio), int(10 * self.game.ratio)))
+        self.back_rect = back_surface.get_rect(topleft=(20, 10))
         self.game.display.blit(back_surface, self.back_rect)
 
     def draw_cursor(self):
         self.game.draw_text('*', self.cursor_size, self.cursor_rect.x, self.cursor_rect.y, self.game.WHITE)
 
     def blit_screen(self):
-        self.game.window.blit(self.game.display, (0,0))
-        pygame.display.update()
+        self.game.present()
         self.game.reset_keys()
 
     def calculate_cursor_pos(self, text, y_position, x_offset):
@@ -95,7 +88,7 @@ class Menu:
                 fill_width = int(rect.width * progress)
 
                 if fill_width > 0:
-                    bar_height = max(5, int(10 * self.game.ratio))
+                    bar_height = 10
                     fill_rect = pygame.Rect(rect.x, rect.bottom - bar_height, fill_width, bar_height)
                     pygame.draw.rect(self.game.display, (255, 200, 0), fill_rect)
 
@@ -119,7 +112,7 @@ class Menu:
     def get_laser_pos(self):
         if self.game.mouse_enabled:
             if pygame.mouse.get_pressed()[0]:
-                return pygame.mouse.get_pos()
+                return self.game.get_mouse_pos()
         else:
             if hasattr(self.game, 'vision_core') and self.game.vision_core:
                 self.game.vision_core.set_active_sources(["laser_red", "laser_green"])
@@ -255,9 +248,9 @@ class GameSelector(Menu):
         self.last_selected_game = None
         self.on_start_button = False
 
-        self.box_w = int(320 * self.game.ratio)
-        self.box_h = int(220 * self.game.ratio)
-        self.box_padding = int(40 * self.game.ratio)
+        self.box_w = 320
+        self.box_h = 220
+        self.box_padding = 40
 
         self.items_per_row = 4
 
@@ -348,14 +341,14 @@ class GameSelector(Menu):
                                         y_pos + self.box_h / 2, self.game.WHITE)
 
                 if total_rows > max_visible_rows:
-                    scrollbar_x = box_start_x + total_width + int(40 * self.game.ratio)
+                    scrollbar_x = box_start_x + total_width + 40
                     scrollbar_y = box_start_y
                     scrollbar_h = (max_visible_rows * self.box_h) + ((max_visible_rows - 1) * self.box_padding)
 
                     self.up_x = scrollbar_x + 10
-                    self.up_y = scrollbar_y - int(30 * self.game.ratio)
+                    self.up_y = scrollbar_y - 30
                     self.down_x = scrollbar_x + 10
-                    self.down_y = scrollbar_y + scrollbar_h + int(30 * self.game.ratio)
+                    self.down_y = scrollbar_y + scrollbar_h + 30
 
                     self.game.draw_text("^", int(self.font_size * 0.8), self.up_x, self.up_y, self.game.WHITE)
                     self.game.draw_text("v", int(self.font_size * 0.8), self.down_x, self.down_y, self.game.WHITE)
@@ -364,7 +357,7 @@ class GameSelector(Menu):
                     pygame.draw.line(self.game.display, self.GREY, (scrollbar_x + 10, scrollbar_y),
                                      (scrollbar_x + 10, scrollbar_y + scrollbar_h), 4)
 
-                    thumb_h = max(int(40 * self.game.ratio), scrollbar_h * (max_visible_rows / total_rows))
+                    thumb_h = max(40, scrollbar_h * (max_visible_rows / total_rows))
                     progress = self.visible_start_row / (total_rows - max_visible_rows)
                     thumb_y = scrollbar_y + progress * (scrollbar_h - thumb_h)
 
@@ -406,7 +399,7 @@ class GameSelector(Menu):
                     hitboxes[file_name] = pygame.Rect(x_pos, y_pos, self.box_w, self.box_h)
 
             if total_rows > max_visible_rows:
-                box_size = int(80 * self.game.ratio)
+                box_size = 80
 
                 hitboxes["Scroll_Up"] = pygame.Rect(0, 0, box_size, box_size)
                 hitboxes["Scroll_Up"].center = (self.up_x, self.up_y)
@@ -562,7 +555,7 @@ class ScreenCalibration(Menu):
                 mouse_is_pressed = pygame.mouse.get_pressed()[0]
 
                 if mouse_is_pressed and not self.mouse_was_pressed:
-                    mx, my = pygame.mouse.get_pos()
+                    mx, my = self.game.get_mouse_pos()
 
                     if cam_x <= mx <= cam_x + frame.shape[1] and cam_y <= my <= cam_y + frame.shape[0]:
                         rel_x = mx - cam_x
@@ -596,7 +589,7 @@ class ScreenCalibration(Menu):
     def check_input(self):
         if self.game.ESC_KEY:
             if hasattr(self, 'vision_core') and self.vision_core is not None:
-                self.vision_core.finalize_calibration(self.game.DISPLAY_W, self.game.DISPLAY_H)
+                self.vision_core.finalize_calibration(self.game.TARGET_W, self.game.TARGET_H)
 
             self.game.curr_menu = self.game.main_menu
             self.run_display = False

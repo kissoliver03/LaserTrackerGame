@@ -1,5 +1,7 @@
+import ctypes
 import random
 import operator
+import sys
 import time
 import pygame
 import copy
@@ -13,6 +15,15 @@ from src.model.entity import Entity
 
 class Game:
     def __init__(self):
+        if sys.platform == "win32":
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(2)
+            except Exception:
+                try:
+                    ctypes.windll.user32.SetProcessDPIAware()
+                except Exception:
+                    pass
+
         pygame.init()
 
         self.clock = pygame.time.Clock()
@@ -24,10 +35,20 @@ class Game:
         self.DISPLAY_W, self.DISPLAY_H = screen_info.current_w, screen_info.current_h
         self.TARGET_W, self.TARGET_H = 1920, 1080
 
-        self.ratio = self.DISPLAY_H / self.TARGET_H
+        self.scale = min(self.DISPLAY_W / self.TARGET_W, self.DISPLAY_H / self.TARGET_H)
+        self.scaled_w = int(round(self.TARGET_W * self.scale))
+        self.scaled_h = int(round(self.TARGET_H * self.scale))
+        self.offset_x = (self.DISPLAY_W - self.scaled_w) // 2
+        self.offset_y = (self.DISPLAY_H - self.scaled_h) // 2
 
-        self.display = pygame.Surface((self.TARGET_W, self.TARGET_H))
         self.window = pygame.display.set_mode((self.DISPLAY_W, self.DISPLAY_H), pygame.FULLSCREEN)
+        self.display = pygame.Surface((self.TARGET_W, self.TARGET_H)).convert()
+        self.needs_scaling = (self.DISPLAY_W != self.TARGET_W or self.DISPLAY_H != self.TARGET_H)
+        self.scaled_surface = (
+            pygame.Surface((self.scaled_w, self.scaled_h)).convert()
+            if self.needs_scaling
+            else None
+        )
 
         self.font_name = os.path.abspath("assets/font/ByteBounce.ttf")
 
@@ -147,7 +168,9 @@ class Game:
             if self.mouse_enabled:
                 laser_visible = pygame.mouse.get_pressed()[0]
                 if laser_visible:
-                    self.mouse_last_x, self.mouse_last_y = pygame.mouse.get_pos()
+                    mx, my = self.get_mouse_pos()
+                    self.mouse_last_x = max(0, min(self.TARGET_W, mx))
+                    self.mouse_last_y = max(0, min(self.TARGET_H, my))
 
                 x = self.mouse_last_x
                 y = self.mouse_last_y
@@ -176,11 +199,10 @@ class Game:
                             else:
                                 target_entity.rect.center = (x, y)
 
-            self.draw_text(str(remaining), int(200 * self.ratio), self.TARGET_W / 2, self.TARGET_H / 2,
+            self.draw_text(str(remaining), 200, self.TARGET_W / 2, self.TARGET_H / 2,
                            (255, 255, 0))
 
-            self.window.blit(self.display, (0, 0))
-            pygame.display.update()
+            self.present()
 
             self.clock.tick(60)
             self.reset_keys()
@@ -221,7 +243,9 @@ class Game:
                 laser_visible = pygame.mouse.get_pressed()[0]
 
                 if laser_visible:
-                    self.mouse_last_x, self.mouse_last_y = pygame.mouse.get_pos()
+                    mx, my = self.get_mouse_pos()
+                    self.mouse_last_x = max(0, min(self.TARGET_W, mx))
+                    self.mouse_last_y = max(0, min(self.TARGET_H, my))
 
                 x = self.mouse_last_x
                 y = self.mouse_last_y
@@ -259,7 +283,7 @@ class Game:
             laser_pos = None
             if self.mouse_enabled:
                 if pygame.mouse.get_pressed()[0]:
-                    laser_pos = pygame.mouse.get_pos()
+                    laser_pos = self.get_mouse_pos()
             else:
                 for laser_name in ["laser_red", "laser_green"]:
                     buffer = self.vision_core.get_buffer(laser_name)
@@ -289,7 +313,7 @@ class Game:
 
                     fill_width = int(self.hud_back_rect.width * progress)
                     if fill_width > 0:
-                        bar_height = max(5, int(10 * self.ratio))
+                        bar_height = 10
                         fill_rect = pygame.Rect(self.hud_back_rect.x, self.hud_back_rect.bottom - bar_height,
                                                 fill_width, bar_height)
                         pygame.draw.rect(self.display, (255, 200, 0), fill_rect)
@@ -302,8 +326,7 @@ class Game:
                         self.curr_menu = self.game_selector
                         self.hud_hover_start_time = 0
 
-            self.window.blit(self.display, (0, 0))
-            pygame.display.update()
+            self.present()
 
             self.clock.tick(60)
 
@@ -337,6 +360,28 @@ class Game:
     def reset_keys(self):
         self.UP_KEY, self.DOWN_KEY, self.START_KEY, self.BACK_KEY, self.ESC_KEY, self.LEFT_KEY, self.RIGHT_KEY = False, False, False, False, False, False, False
 
+    def present(self):
+        if self.needs_scaling:
+            self.window.fill(self.BLACK)
+            try:
+                pygame.transform.smoothscale(
+                    self.display, (self.scaled_w, self.scaled_h), self.scaled_surface
+                )
+            except ValueError:
+                pygame.transform.scale(
+                    self.display, (self.scaled_w, self.scaled_h), self.scaled_surface
+                )
+            self.window.blit(self.scaled_surface, (self.offset_x, self.offset_y))
+        else:
+            self.window.blit(self.display, (0, 0))
+        pygame.display.update()
+
+    def get_mouse_pos(self):
+        mx, my = pygame.mouse.get_pos()
+        tx = (mx - self.offset_x) / self.scale
+        ty = (my - self.offset_y) / self.scale
+        return (int(tx), int(ty))
+
     def draw_text(self, text, size, x, y, color):
         font = pygame.font.Font(self.font_name, size)
         text_surface = font.render(text, True, color)
@@ -345,19 +390,19 @@ class Game:
         self.display.blit(text_surface, text_rect)
 
     def draw_hud(self):
-        font_size = int(50 * self.ratio)
+        font_size = 50
         font = pygame.font.Font(self.font_name, font_size)
 
-        large_font_size = int(90 * self.ratio)
+        large_font_size = 90
         large_font = pygame.font.Font(self.font_name, large_font_size)
 
         back_text = "X"
         back_surface = large_font.render(back_text, True, (self.WHITE))
-        self.hud_back_rect = back_surface.get_rect(topleft=(int(20 * self.ratio), int(10 * self.ratio)))
+        self.hud_back_rect = back_surface.get_rect(topleft=(20, 10))
         self.display.blit(back_surface, self.hud_back_rect)
 
-        start_y = int(20 * self.ratio)
-        vertical_spacing = int(60 * self.ratio)
+        start_y = 20
+        vertical_spacing = 60
 
         for index, (player_name, stats) in enumerate(self.players.items()):
             current_lives = stats.get("lives", 0)
@@ -370,7 +415,7 @@ class Game:
             text_surface = font.render(hud_text, True, self.WHITE)
 
             current_y = start_y + (index * vertical_spacing)
-            text_rect = text_surface.get_rect(topright=(self.TARGET_W - int(20 * self.ratio), current_y))
+            text_rect = text_surface.get_rect(topright=(self.TARGET_W - 20, current_y))
 
             self.display.blit(text_surface, text_rect)
 
@@ -385,10 +430,10 @@ class Game:
             self.check_events()
 
             text_length = len(text) * 40
-            box_w = int(text_length * self.ratio)
-            box_h = int(300 * self.ratio)
-            box_x = (self.DISPLAY_W - box_w) / 2
-            box_y = (self.DISPLAY_H - box_h) / 2
+            box_w = text_length
+            box_h = 300
+            box_x = (self.TARGET_W - box_w) / 2
+            box_y = (self.TARGET_H - box_h) / 2
 
             if self.START_KEY:
                 popup_running = False
@@ -397,22 +442,22 @@ class Game:
             pygame.draw.rect(self.display, (30, 30, 30), (box_x, box_y, box_w, box_h))
             pygame.draw.rect(self.display, self.WHITE, (box_x, box_y, box_w, box_h), 4)
 
-            self.draw_text(title, int(80 * self.ratio), self.DISPLAY_W / 2, box_y + (50 * self.ratio), title_color)
-            self.draw_text(text, int(40 * self.ratio), self.DISPLAY_W / 2, self.DISPLAY_H / 2, self.WHITE)
+            self.draw_text(title, 80, self.TARGET_W / 2, box_y + 50, title_color)
+            self.draw_text(text, 40, self.TARGET_W / 2, self.TARGET_H / 2, self.WHITE)
 
-            ok_y = box_y + box_h - (50 * self.ratio)
-            self.draw_text("OK", int(60 * self.ratio), self.DISPLAY_W / 2, ok_y, (255, 200, 0))
+            ok_y = box_y + box_h - 50
+            self.draw_text("OK", 60, self.TARGET_W / 2, ok_y, (255, 200, 0))
 
-            font = pygame.font.Font(self.font_name, int(60 * self.ratio))
+            font = pygame.font.Font(self.font_name, 60)
             ok_surface = font.render("OK", True, (255, 200, 0))
 
-            base_rect = ok_surface.get_rect(center=(self.DISPLAY_W / 2, ok_y))
-            ok_rect = base_rect.inflate(int(80 * self.ratio), int(30 * self.ratio))
+            base_rect = ok_surface.get_rect(center=(self.TARGET_W / 2, ok_y))
+            ok_rect = base_rect.inflate(80, 30)
 
             laser_pos = None
             if self.mouse_enabled:
                 if pygame.mouse.get_pressed()[0]:
-                    laser_pos = pygame.mouse.get_pos()
+                    laser_pos = self.get_mouse_pos()
             else:
                 for laser_name in ["laser_red", "laser_green"]:
                     buffer = self.vision_core.get_buffer(laser_name)
@@ -441,7 +486,7 @@ class Game:
 
                     fill_width = int(ok_rect.width * progress)
                     if fill_width > 0:
-                        bar_height = max(5, int(10 * self.ratio))
+                        bar_height = 10
                         fill_rect = pygame.Rect(ok_rect.x, ok_rect.bottom - bar_height, fill_width, bar_height)
                         pygame.draw.rect(self.display, (255, 200, 0), fill_rect)
 
@@ -452,8 +497,7 @@ class Game:
                         popup_hover_time = 0
                         popup_lost_time = 0
 
-            self.window.blit(self.display, (0, 0))
-            pygame.display.update()
+            self.present()
 
             self.reset_keys()
 
