@@ -26,8 +26,7 @@ class Menu:
         self.target_lost_time = 0
 
     def draw_back_button(self):
-        large_font_size = 90
-        large_font = pygame.font.Font(self.game.font_name, large_font_size)
+        large_font = self.game.get_font(90)
         back_surface = large_font.render("<", True, self.game.WHITE)
 
         self.back_rect = back_surface.get_rect(topleft=(20, 10))
@@ -38,13 +37,14 @@ class Menu:
 
     def blit_screen(self):
         self.game.present()
+        self.game.clock.tick(60)
         self.game.reset_keys()
 
     def calculate_cursor_pos(self, text, y_position, x_offset):
         if x_offset is None:
             x_offset = self.mid_w
 
-        font = pygame.font.Font(self.game.font_name, self.font_size)
+        font = self.game.get_font(self.font_size)
 
         text_surface = font.render(text, True, self.game.WHITE)
         text_width = text_surface.get_width()
@@ -156,7 +156,7 @@ class MainMenu(Menu):
             self.game.draw_text("OPTIONS", self.font_size, self.options_x, self.options_y, self.game.WHITE)
             self.game.draw_text("QUIT", self.font_size, self.quit_x, self.quit_y, self.game.WHITE)
 
-            font = pygame.font.Font(self.game.font_name, self.font_size)
+            font = self.game.get_font(self.font_size)
             hitboxes = {
                 "Play": font.render("PLAY", True, self.game.WHITE).get_rect(center=(self.play_x, self.play_y)),
                 "Screen Calibration": font.render("SCREEN CALIBRATION", True, self.game.WHITE).get_rect(
@@ -200,7 +200,7 @@ class MainMenu(Menu):
                 self.calculate_cursor_pos("Quit", self.quit_y, None)
                 self.state = "Quit"
             elif self.state == "Quit":
-                self.calculate_cursor_pos("Start", self.play_y, None)
+                self.calculate_cursor_pos("Play", self.play_y, None)
                 self.state = "Play"
 
         elif self.game.UP_KEY:
@@ -208,7 +208,7 @@ class MainMenu(Menu):
                 self.calculate_cursor_pos("Quit", self.quit_y, None)
                 self.state = "Quit"
             elif self.state == "Screen Calibration":
-                self.calculate_cursor_pos("Start", self.play_y, None)
+                self.calculate_cursor_pos("Play", self.play_y, None)
                 self.state = "Play"
             elif self.state == "Options":
                 self.calculate_cursor_pos("Screen Calibration", self.screen_calibration_y, None)
@@ -385,7 +385,7 @@ class GameSelector(Menu):
             if self.back_rect:
                 hitboxes["Back"] = self.back_rect
 
-            start_font = pygame.font.Font(self.game.font_name, self.font_size)
+            start_font = self.game.get_font(self.font_size)
             hitboxes["Start"] = start_font.render("Start", True, self.game.WHITE).get_rect(
                 center=(self.start_x, self.start_y))
 
@@ -577,7 +577,7 @@ class ScreenCalibration(Menu):
             step = min(len(self.game.vision_core.calibration_points), 4)
             instruction_text = self.instructions[step]
 
-            font = pygame.font.Font(self.game.font_name, int(self.font_size * 0.75))
+            font = self.game.get_font(int(self.font_size * 0.75))
             text_surface = font.render(instruction_text, True, self.game.WHITE)
             text_rect = text_surface.get_rect(center=(self.mid_w, self.mid_h))
 
@@ -635,7 +635,7 @@ class Options(Menu):
             if self.back_rect:
                 hitboxes["Back"] = self.back_rect
 
-            font = pygame.font.Font(self.game.font_name, self.font_size)
+            font = self.game.get_font(self.font_size)
 
             def add_arrow_hitboxes(name, text, center_x, center_y):
                 text_width = font.size(text)[0]
@@ -737,10 +737,12 @@ class Options(Menu):
             elif self.state == "Music":
                 if self.game.music_enabled:
                     self.game.music_enabled = False
-                    self.game.main_menu_music.stop()
+                    if self.game.main_menu_music:
+                        self.game.main_menu_music.stop()
                 else:
-                    self.game.music_enabled = True
-                    self.game.main_menu_music.play(loops=-1)
+                    if self.game.main_menu_music:
+                        self.game.music_enabled = True
+                        self.game.main_menu_music.play(loops=-1)
 
         elif self.game.LEFT_KEY:
             if self.state == "Camera":
@@ -756,7 +758,9 @@ class Options(Menu):
             elif self.state == "Music":
                 if self.game.music_enabled:
                     self.game.music_enabled = False
-                    self.game.main_menu_music.stop()
+                    if self.game.main_menu_music:
+                        self.game.main_menu_music.stop()
                 else:
-                    self.game.music_enabled = True
-                    self.game.main_menu_music.play(loops=-1)
+                    if self.game.main_menu_music:
+                        self.game.music_enabled = True
+                        self.game.main_menu_music.play(loops=-1)

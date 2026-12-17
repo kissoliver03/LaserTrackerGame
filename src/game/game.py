@@ -51,6 +51,7 @@ class Game:
         )
 
         self.font_name = os.path.abspath("assets/font/ByteBounce.ttf")
+        self.font_cache = {}
 
         self.BLACK, self.WHITE = (0, 0, 0), (255, 255, 255)
         self.background_color = self.BLACK
@@ -107,10 +108,14 @@ class Game:
         self.mouse_last_x = 0
         self.mouse_last_y = 0
 
-        self.main_menu_music = pygame.mixer.Sound("assets/sound/mainmenu.mp3")
-        self.main_menu_music.play(loops=-1)
+        self.main_menu_music = None
+        try:
+            self.main_menu_music = pygame.mixer.Sound("assets/sound/mainmenu.mp3")
+            self.main_menu_music.play(loops=-1)
+        except (pygame.error, FileNotFoundError, OSError) as exc:
+            print(f"AUDIO: Nem sikerült betölteni a menüzenét: {exc}")
         self.sound_effects = {}
-        self.music_enabled = True
+        self.music_enabled = self.main_menu_music is not None
 
         self.background_image = None
 
@@ -214,21 +219,25 @@ class Game:
                 self.playing = False
                 self.is_game_selected = False
                 self.curr_menu = self.game_selector
+                break
 
             for player_name, stats in self.players.items():
-                if stats["lives"] <= 0:
+                if stats["lives"] is not None and stats["lives"] <= 0:
                     self.msg_popup("GAME OVER", [80, 140, 255], f"{player_name} LOST")
                     self.playing = False
                     self.is_game_selected = False
                     self.curr_menu = self.game_selector
                     break
 
-                elif stats["score"] >= self.score:
+                elif self.score is not None and stats["score"] >= self.score:
                     self.msg_popup("YOU WIN", [80, 150, 255], f"{player_name} WON")
                     self.playing = False
                     self.is_game_selected = False
                     self.curr_menu = self.game_selector
                     break
+
+            if not self.playing:
+                break
 
             if self.background_image:
                 self.display.blit(self.background_image, (0, 0))
@@ -383,19 +392,24 @@ class Game:
         ty = (my - self.offset_y) / self.scale
         return (int(tx), int(ty))
 
+    def get_font(self, size):
+        size = max(1, int(size))
+        font = self.font_cache.get(size)
+        if font is None:
+            font = pygame.font.Font(self.font_name, size)
+            self.font_cache[size] = font
+        return font
+
     def draw_text(self, text, size, x, y, color):
-        font = pygame.font.Font(self.font_name, size)
+        font = self.get_font(size)
         text_surface = font.render(text, True, color)
         text_rect = text_surface.get_rect()
         text_rect.center = (x, y)
         self.display.blit(text_surface, text_rect)
 
     def draw_hud(self):
-        font_size = 50
-        font = pygame.font.Font(self.font_name, font_size)
-
-        large_font_size = 90
-        large_font = pygame.font.Font(self.font_name, large_font_size)
+        font = self.get_font(50)
+        large_font = self.get_font(90)
 
         back_text = "X"
         back_surface = large_font.render(back_text, True, (self.WHITE))
@@ -406,12 +420,13 @@ class Game:
         vertical_spacing = 60
 
         for index, (player_name, stats) in enumerate(self.players.items()):
-            current_lives = stats.get("lives", 0)
+            current_lives = stats.get("lives", None)
             current_score = stats.get("score", 0)
 
             display_name = f"{player_name.upper()}   " if len(self.players) > 1 else ""
+            lives_part = f"LIVES: {current_lives}   " if current_lives is not None else ""
 
-            hud_text = f"{display_name}LIVES: {current_lives}   SCORE: {current_score}"
+            hud_text = f"{display_name}{lives_part}SCORE: {current_score}"
 
             text_surface = font.render(hud_text, True, self.WHITE)
 
@@ -433,18 +448,18 @@ class Game:
             self.vision_core.set_active_sources(["laser_red", "laser_green"])
 
         try:
-            while popup_running:
+            while popup_running and self.running:
                 self.check_events()
 
-                text_length = len(text) * 40
-                box_w = text_length
+                box_w = max(500, min(self.TARGET_W - 100, len(text) * 32 + 120))
                 box_h = 300
                 box_x = (self.TARGET_W - box_w) / 2
                 box_y = (self.TARGET_H - box_h) / 2
 
-                if self.START_KEY:
+                if self.START_KEY or self.ESC_KEY or not self.running:
                     popup_running = False
                     self.reset_keys()
+                    break
 
                 self.display.fill(self.BLACK)
 
@@ -457,7 +472,7 @@ class Game:
                 ok_y = box_y + box_h - 50
                 self.draw_text("OK", 60, self.TARGET_W / 2, ok_y, self.WHITE)
 
-                font = pygame.font.Font(self.font_name, 60)
+                font = self.get_font(60)
                 ok_surface = font.render("OK", True, self.WHITE)
 
                 base_rect = ok_surface.get_rect(center=(self.TARGET_W / 2, ok_y))
@@ -506,7 +521,7 @@ class Game:
                             popup_lost_time = 0
 
                 self.present()
-
+                self.clock.tick(60)
                 self.reset_keys()
         finally:
             if prev_sources is not None and hasattr(self, 'vision_core') and self.vision_core:
@@ -526,6 +541,7 @@ class Game:
 
                 rule_triggered = False
                 triggered_entities = []
+                collision_pairs = {}
 
                 if condition_type == "collision":
                     target_1 = condition_target[0] if len(condition_target) > 0 else None
@@ -533,8 +549,6 @@ class Game:
 
                     group_1 = self.sprite_groups.get(target_1) if target_1 else None
                     group_2 = self.sprite_groups.get(target_2) if target_2 else None
-
-                    collision_pairs = {}
 
                     if group_1 and group_2:
                         collisions = pygame.sprite.groupcollide(group_1, group_2, False, False)
@@ -589,6 +603,8 @@ class Game:
                                 condition["last_time"] = None
 
                 elif condition_type == "count":
+                    if not condition_target:
+                        continue
                     target_group = self.sprite_groups.get(condition_target[0])
 
                     current_count = len(target_group) if target_group else 0
@@ -627,7 +643,7 @@ class Game:
 
                                             if mode == "paddle":
                                                 offset = entity.rect.centery - hit_sprite.rect.centery
-                                                normalized = offset / (hit_sprite.rect.height / 2)
+                                                normalized = offset / max(1, hit_sprite.rect.height / 2)
                                                 entity.vel_y = normalized * max_deviation
 
                                         elif entity.vel_x < 0 and entity.rect.centerx > hit_sprite.rect.centerx:
@@ -636,7 +652,7 @@ class Game:
 
                                             if mode == "paddle":
                                                 offset = entity.rect.centery - hit_sprite.rect.centery
-                                                normalized = offset / (hit_sprite.rect.height / 2)
+                                                normalized = offset / max(1, hit_sprite.rect.height / 2)
                                                 entity.vel_y = normalized * max_deviation
                                     else:
                                         entity.vel_x *= -1
@@ -649,7 +665,7 @@ class Game:
 
                                             if mode == "paddle":
                                                 offset = entity.rect.centerx - hit_sprite.rect.centerx
-                                                normalized = offset / (hit_sprite.rect.width / 2)
+                                                normalized = offset / max(1, hit_sprite.rect.width / 2)
                                                 entity.vel_x = normalized * max_deviation
 
                                         elif entity.vel_y < 0 and entity.rect.centery > hit_sprite.rect.centery:
@@ -658,7 +674,7 @@ class Game:
 
                                             if mode == "paddle":
                                                 offset = entity.rect.centerx - hit_sprite.rect.centerx
-                                                normalized = offset / (hit_sprite.rect.width / 2)
+                                                normalized = offset / max(1, hit_sprite.rect.width / 2)
                                                 entity.vel_x = normalized * max_deviation
                                     else:
                                         entity.vel_y *= -1
@@ -714,7 +730,7 @@ class Game:
 
                             if action_targets:
                                 for target in action_targets:
-                                    if target in self.players:
+                                    if target in self.players and self.players[target]["lives"] is not None:
                                         self.players[target]["lives"] -= action_value
 
                         elif action_type == "destroy":
@@ -746,16 +762,21 @@ class Game:
 
                             if action_targets:
                                 for target in action_targets:
-                                    for target in self.players:
+                                    if target in self.players:
                                         self.players[target]["score"] += action_value
 
                         elif action_type == "sound":
                             sound_effect_path = action.get("sound_effect", None)
 
                             if sound_effect_path:
-                                sound_effect = pygame.mixer.Sound(sound_effect_path)
-
-                                sound_effect.play()
+                                try:
+                                    sound_effect = self.sound_effects.get(sound_effect_path)
+                                    if sound_effect is None:
+                                        sound_effect = pygame.mixer.Sound(sound_effect_path)
+                                        self.sound_effects[sound_effect_path] = sound_effect
+                                    sound_effect.play()
+                                except (pygame.error, FileNotFoundError, OSError) as exc:
+                                    print(f"AUDIO: Hiba a hangeffekt lejátszásakor ({sound_effect_path}): {exc}")
 
                         elif action_type == "spawn":
                             template_name = action.get("template")
@@ -772,7 +793,7 @@ class Game:
                                 unique_id = str(time.time()) + str(random.randint(0, 1000))
                                 spawned_data['name'] = f"{template_name}_{unique_id}"
 
-                                new_entity = Entity(self.game_loader, spawned_data, self.cell_w, self.cell_h)
+                                new_entity = Entity(self, spawned_data, self.cell_w, self.cell_h)
 
                                 if origin_name:
                                     origin_entity = self.entities_by_name.get(origin_name)
@@ -806,9 +827,6 @@ class Game:
 
                                     new_entity.rect.x = spawn_x * self.cell_w
                                     new_entity.rect.y = spawn_y * self.cell_h
-
-                                new_entity.vel_x = velocity[0]
-                                new_entity.vel_y = velocity[1]
 
                                 new_entity.vel_x = velocity[0]
                                 new_entity.vel_y = velocity[1]

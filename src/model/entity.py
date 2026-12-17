@@ -16,8 +16,8 @@ class Entity(pygame.sprite.Sprite):
         grid_pos = data_dict.get('grid_pos', [0, 0])
         size = data_dict.get('size', [1, 1])
 
-        width = int(size[0] * cell_w)
-        height = int(size[1] * cell_h)
+        width = max(1, int(size[0] * cell_w))
+        height = max(1, int(size[1] * cell_h))
         x_pos = int(grid_pos[0] * cell_w)
         y_pos = int(grid_pos[1] * cell_h)
 
@@ -34,11 +34,13 @@ class Entity(pygame.sprite.Sprite):
                 is_tiled = data_dict.get("tile", False)
 
                 if is_tiled:
+                    tile_w = max(1, int(cell_w))
+                    tile_h = max(1, int(cell_h))
                     self.image = pygame.Surface((width, height), pygame.SRCALPHA)
-                    single_tile = pygame.transform.scale(model, (int(cell_w), int(cell_h)))
+                    single_tile = pygame.transform.scale(model, (tile_w, tile_h))
 
-                    for tile_x in range(0, width, int(cell_w)):
-                        for tile_y in range(0, height, int(cell_h)):
+                    for tile_x in range(0, width, tile_w):
+                        for tile_y in range(0, height, tile_h):
                             self.image.blit(single_tile, (tile_x, tile_y))
 
                 else:
@@ -51,11 +53,15 @@ class Entity(pygame.sprite.Sprite):
 
             except FileNotFoundError:
                 image_loaded = False
-                self.game.error_popup("Model not found",  [255, 0, 0], "Model not found")
+                game_ref = getattr(self.game, 'game', self.game)
+                if hasattr(game_ref, 'msg_popup'):
+                    game_ref.msg_popup("MODEL ERROR", [80, 140, 255], f"Model not found: {model_path}")
 
-            except pygame.error as exc:
+            except pygame.error:
                 image_loaded = False
-                self.game.error_popup("Model error", [255, 0, 0], "Model not found")
+                game_ref = getattr(self.game, 'game', self.game)
+                if hasattr(game_ref, 'msg_popup'):
+                    game_ref.msg_popup("MODEL ERROR", [80, 140, 255], f"Invalid model: {model_path}")
 
         if not image_loaded:
             self.image = pygame.Surface((width, height), pygame.SRCALPHA)

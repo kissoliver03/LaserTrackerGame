@@ -22,14 +22,29 @@ class GameLoader:
                         self.game.input_bindings = {}
                         self.game.sprite_groups = {}
                         self.game.players = {}
-                        self.game.templated = {}
+                        self.game.templates = {}
                         self.game.rule_timers = {}
 
                         layout_data = self.game_parser.get_layout()
                         map_size = layout_data.get('map_size', [32, 18])
+                        if (
+                            not isinstance(map_size, (list, tuple))
+                            or len(map_size) != 2
+                            or map_size[0] <= 0
+                            or map_size[1] <= 0
+                        ):
+                            raise ValueError("Invalid map_size in layout")
                         self.game.map_size = map_size
 
-                        self.game.background_color = layout_data.get('background_color', [0, 0, 0])
+                        bg_color = layout_data.get('background_color', [0, 0, 0])
+                        if (
+                            isinstance(bg_color, (list, tuple))
+                            and len(bg_color) == 3
+                            and all(isinstance(c, (int, float)) and 0 <= c <= 255 for c in bg_color)
+                        ):
+                            self.game.background_color = [int(c) for c in bg_color]
+                        else:
+                            self.game.background_color = [0, 0, 0]
 
                         bg_image_path = layout_data.get('background_image', None)
                         self.game.background_image = None
@@ -57,7 +72,7 @@ class GameLoader:
                         #Get entities from parsed .YAML
                         entities_data = self.game_parser.get_entities()
                         for entity in entities_data:
-                            new_entity = Entity(self, entity, self.game.cell_w, self.game.cell_h)
+                            new_entity = Entity(self.game, entity, self.game.cell_w, self.game.cell_h)
                             self.game.all_sprites.add(new_entity)
 
                             self.game.entities_by_name[new_entity.name] = new_entity
@@ -98,7 +113,7 @@ class GameLoader:
                         self.game.playing = True
 
                     except Exception as exc:
-                        self.game.msg_popup("LOAD ERROR", [255, 0, 0], "Invalid YAML structure!")
+                        self.game.msg_popup("LOAD ERROR", [80, 140, 255], "Invalid YAML structure!")
                         self.game.playing = False
                         self.game.is_game_selected = False
                         self.game.curr_menu = self.game.game_selector
@@ -121,7 +136,7 @@ class GameLoader:
         games_dir = os.path.abspath('assets/games')
 
         if not os.path.exists(games_dir):
-            self.game.msg_popup("DIR ERROR", [255, 0, 0], "Games directory not found!")
+            self.game.msg_popup("DIR ERROR", [80, 140, 255], "Games directory not found!")
             return
 
         game_files = [f for f in os.listdir(games_dir) if f.endswith(".yaml")]
@@ -139,4 +154,4 @@ class GameLoader:
 
                     self.game.valid_games.append(file_name)
                 except Exception as e:
-                    self.game.msg_popup("STRUCT ERROR", [255, 0, 0], f"{file_name}: {str(e)}")
+                    self.game.msg_popup("STRUCT ERROR", [80, 140, 255], f"{file_name}: {str(e)}")

@@ -7,15 +7,15 @@ class GameParser:
         self.data = None
 
     def parse_game(self, filepath):
-        if not os.path.exists(filepath):
-            raise FileNotFoundError(filepath)
-
         try:
-            with open(filepath, "r", encoding= 'utf-8') as file:
+            if not os.path.exists(filepath):
+                raise FileNotFoundError(filepath)
+
+            with open(filepath, "r", encoding='utf-8') as file:
                 self.data = yaml.safe_load(file)
 
-            if self.data is None:
-                self.game.msg_popup("ERROR", [255, 0, 0], "The loaded game is empty")
+            if self.data is None or not isinstance(self.data, dict):
+                self.game.msg_popup("ERROR", [80, 140, 255], "The loaded game is empty")
                 self.is_level_loaded = False
 
                 return False
@@ -26,19 +26,19 @@ class GameParser:
 
         except FileNotFoundError:
             self.is_level_loaded = False
-            self.game.msg_popup("ERROR", [255, 0, 0], "Game not found")
+            self.game.msg_popup("ERROR", [80, 140, 255], "Game not found")
 
             return False
 
         except yaml.YAMLError as exc:
             self.is_level_loaded = False
-            self.game.msg_popup("ERROR", [255, 0, 0], "Error while loading game")
+            self.game.msg_popup("ERROR", [80, 140, 255], "Error while loading game")
 
             return False
 
         except Exception as exc:
             self.is_level_loaded = False
-            self.game.msg_popup("ERROR", [255, 0, 0], "Error while loading game")
+            self.game.msg_popup("ERROR", [80, 140, 255], "Error while loading game")
 
             return False
 
