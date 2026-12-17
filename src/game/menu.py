@@ -496,10 +496,10 @@ class ScreenCalibration(Menu):
         self.mouse_was_pressed = False
 
         self.instructions = [
-            "Press TOP LEFT of the screen",
-            "Press TOP RIGHT of the screen",
-            "Press BOTTOM LEFT of the screen",
-            "Press BOTTOM RIGHT of the screen",
+            "Click the RED TARGET on the camera view (1/4)",
+            "Click the RED TARGET on the camera view (2/4)",
+            "Click the RED TARGET on the camera view (3/4)",
+            "Click the RED TARGET on the camera view (4/4)",
             "Screen calibration was successful! Press ESC to exit",
         ]
 
